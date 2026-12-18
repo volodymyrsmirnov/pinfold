@@ -15,7 +15,7 @@ extension KMLDetailView {
         }
     }
 
-    /// In separated groups: Share; sort order and the file's description; for an online list
+    /// In separated groups: Share; sort order and the file's description; Rename; for an online list
     /// Refresh Now, Copy URL and Stop Updating; and Trash. While a refresh runs the label is a
     /// spinner and Refresh Now is disabled.
     private var moreMenu: some View {
@@ -103,6 +103,7 @@ extension KMLDetailView {
     private var fileActionHandlers: FileActionHandlers {
         let live = liveEntry
         return FileActionHandlers(
+            rename: { renameTarget = live },
             refreshNow: {
                 guard let refresher else { return }
                 Task { await showRefreshError(refresher.refreshNowMessage(live)) }

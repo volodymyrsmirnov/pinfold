@@ -34,17 +34,18 @@ extension PlacemarkMapRepresentable {
         var isDrainingPins = false
         /// Memoized decorated pin images keyed by style + favourite + visited (D6).
         let decorationCache = PinDecorationCache()
-        /// The `stableKey` whose overlays are currently drawn highlighted (D2).
-        var highlightedOverlayKey: String?
-        var lastFavoriteKeys: Set<String> = []
-        var lastVisitedKeys: Set<String> = []
-        /// The `ResourceRevisions` value the pins' icons were last resolved at.
-        var lastResourceRevision = 0
-        /// The set of placemark `stableKey`s currently realized as annotations on the map.
+        /// The place whose overlays are currently drawn highlighted (D2).
+        var highlightedOverlayKey: MapPlaceKey?
+        var lastFavoriteKeys: Set<MapPlaceKey> = []
+        var lastVisitedKeys: Set<MapPlaceKey> = []
+        /// The `ResourceRevisions` value each file's icons were last resolved at, by folder name.
+        var lastResourceRevisions: [String: Int] = [:]
+        /// The set of place keys currently realized as annotations on the map.
         /// Compared against the desired set each `updateUIView` to skip reconciliation when
         /// nothing changed.
-        var lastPlacemarkKeys: Set<String> = []
-        /// Live index of the placemark annotations on the map, keyed by `stableKey`. Lets
+        var lastPlacemarkKeys: Set<MapPlaceKey> = []
+        /// Live index of the placemark annotations on the map, keyed by place (its file's
+        /// folder plus its `stableKey`, which is only unique within a file). Lets
         /// favorite/visited re-decoration touch exactly the annotations it owns instead of
         /// walking every `mapView.annotations` (which also includes the user-location dot
         /// and the geometry overlays' renderers).
@@ -53,39 +54,39 @@ extension PlacemarkMapRepresentable {
         /// This index — together with `overlaysByKey` — is the **sole mutator** of the
         /// placemark annotations and overlays on the `MKMapView`: nothing else may
         /// `addAnnotation`/`removeAnnotation`/`addOverlay`/`removeOverlay` for placemark
-        /// content. Reconciliation is purely by **identity** — the `stableKey` set, not
+        /// content. Reconciliation is purely by **identity** — the place-key set, not
         /// content. A same-key *content* change is never observed live: the document is
         /// re-parsed from disk on open, which re-derives every hash-based `stableKey`
         /// ("h:…") from the placemark's own name/coordinate, so a content change yields a
         /// *new* key (an add+remove), not an in-place mutation. Only an author-supplied
         /// id-keyed placemark ("id:…") could in theory keep its key while its content
-        /// changes — and that cannot happen within a single parse, where each id appears
-        /// once. The diff therefore never needs to compare content under a stable key.
-        var annotationsByKey: [String: PlacemarkAnnotation] = [:]
+        /// changes — and that cannot happen within a single parse of a file, where each id
+        /// appears once. The diff therefore never needs to compare content under a stable key.
+        var annotationsByKey: [MapPlaceKey: PlacemarkAnnotation] = [:]
         /// The extra pins of multi-point placemarks (the 2nd+ `<Point>` of a MultiGeometry),
-        /// keyed by the owning placemark's `stableKey` — the same key as the primary pin in
+        /// keyed by the owning place — the same key as the primary pin in
         /// `annotationsByKey`. Same **Registry invariant**: this is the sole mutator of
         /// those annotations; they are added, removed and re-decorated as a group with the
         /// placemark, and selecting any of them selects the placemark.
-        var extraAnnotationsByKey: [String: [PlacemarkAnnotation]] = [:]
-        /// Live index of the geometry overlays on the map, keyed by the owning placemark's
-        /// `stableKey`. A multi-geometry placemark maps to several `StyledOverlay`s under one
-        /// key (added/removed as a group). Mirrors `annotationsByKey`; see that property's
+        var extraAnnotationsByKey: [MapPlaceKey: [PlacemarkAnnotation]] = [:]
+        /// Live index of the geometry overlays on the map, keyed by the owning place. A
+        /// multi-geometry placemark maps to several `StyledOverlay`s under one key
+        /// (added/removed as a group). Mirrors `annotationsByKey`; see that property's
         /// **Registry invariant** doc — the same sole-mutator / identity-reconciliation rules
         /// apply here.
-        var overlaysByKey: [String: [StyledOverlay]] = [:]
-        /// The full set of placemark `stableKey`s desired on the last reconcile (pins +
+        var overlaysByKey: [MapPlaceKey: [StyledOverlay]] = [:]
+        /// The full set of place keys desired on the last reconcile (pins +
         /// overlay-only placemarks). The reconciliation guard compares against this — not
         /// `lastPlacemarkKeys` (pins only) — so an overlay-only placemark doesn't trigger a
         /// reconcile/re-fit on every bare re-render.
-        var lastDesiredKeys: Set<String> = []
-        /// Base (un-decorated) pin images keyed by style identity. A KML file has FEW
+        var lastDesiredKeys: Set<MapPlaceKey> = []
+        /// Base (un-decorated) pin images keyed by file and style identity. A KML file has FEW
         /// distinct styles, so this turns the O(placemarks) disk-read + scale work in
         /// `makeAnnotation` into O(styles): the first placemark of each style builds its
         /// base image (one `UIImage(contentsOfFile:)` + resize, or one SF-Symbol render),
         /// and every later placemark of that style reuses it. Decoration stays per-annotation.
         /// The cached value carries the pin's `PinAnchor` alongside its base image.
-        var pinImageCache: [PlacemarkPinImage.CacheKey: (image: UIImage, anchor: PinAnchor)] = [:]
+        var pinImageCache: [PinImageKey: (image: UIImage, anchor: PinAnchor)] = [:]
 
         /// Selection-ring colour per pin base image (`IconPalette.accentColor`), so each icon
         /// is analysed once. Keyed by the image's identity; the image is kept alive in the
@@ -134,12 +135,19 @@ extension PlacemarkMapRepresentable {
             mapView.setUserTrackingMode(.none, animated: false)
             let overlays = overlaysByKey.values.flatMap(\.self)
             PlacemarkMapRepresentable.fit(
-                coordinates: PlacemarkMapRepresentable.fitCoordinates(for: parent.placemarks),
+                coordinates: PlacemarkMapRepresentable.fitCoordinates(for: parent.places.map(\.placemark)),
                 overlays: overlays, in: mapView, animated: true
             )
         }
 
         // MARK: Camera persistence
+
+        /// Remembers the map's position for its file. A map of several files has none to
+        /// remember, and layout noise before the initial framing is ignored.
+        private func saveCamera(of mapView: MKMapView) {
+            guard didInitialFrame, let folderName = parent.cameraFolderName else { return }
+            parent.cameraStore.setCamera(PlacemarkMapRepresentable.cameraState(of: mapView), forFolderName: folderName)
+        }
 
         /// Fires once per settled gesture or animation — the per-file camera save point.
         /// User-tracking pans settle through here too and are saved deliberately: "where
@@ -149,11 +157,7 @@ extension PlacemarkMapRepresentable {
                 suppressCameraSave = false
                 return
             }
-            guard didInitialFrame else { return }
-            parent.cameraStore.setCamera(
-                PlacemarkMapRepresentable.cameraState(of: mapView),
-                forFolderName: parent.entry.storageFolderName
-            )
+            saveCamera(of: mapView)
         }
 
         /// Tracking-mode changes: preserve the heading coupling for the USER's engage tap
@@ -173,11 +177,7 @@ extension PlacemarkMapRepresentable {
                 mapView.setUserTrackingMode(.followWithHeading, animated: animated)
                 return // the upgrade re-fires this callback; save from that pass
             }
-            guard didInitialFrame else { return }
-            parent.cameraStore.setCamera(
-                PlacemarkMapRepresentable.cameraState(of: mapView),
-                forFolderName: parent.entry.storageFolderName
-            )
+            saveCamera(of: mapView)
         }
 
         // MARK: Annotation views
@@ -238,20 +238,20 @@ extension PlacemarkMapRepresentable {
                 let renderer = MKPolygonRenderer(polygon: polygon)
                 renderer.strokeColor = polygon.stroke
                 renderer.fillColor = polygon.fill
-                renderer.lineWidth = polygon.lineWidth * highlightFactor(for: polygon.stableKey)
+                renderer.lineWidth = polygon.lineWidth * highlightFactor(for: polygon.placeKey)
                 return renderer
             }
             if let polyline = overlay as? StyledPolyline {
                 let renderer = MKPolylineRenderer(polyline: polyline)
                 renderer.strokeColor = polyline.stroke
-                renderer.lineWidth = polyline.lineWidth * highlightFactor(for: polyline.stableKey)
+                renderer.lineWidth = polyline.lineWidth * highlightFactor(for: polyline.placeKey)
                 return renderer
             }
             return MKOverlayRenderer(overlay: overlay)
         }
 
-        private func highlightFactor(for key: String) -> CGFloat {
-            key == highlightedOverlayKey ? Self.highlightWidthFactor : 1
+        private func highlightFactor(for key: MapPlaceKey?) -> CGFloat {
+            key != nil && key == highlightedOverlayKey ? Self.highlightWidthFactor : 1
         }
 
         // MARK: Selection
@@ -271,14 +271,14 @@ extension PlacemarkMapRepresentable {
                 return
             }
             if let placemark = annotation as? PlacemarkAnnotation {
-                parent.selectedKey = placemark.stableKey
+                parent.selectedKey = placemark.key
                 setHighlighted(true, for: annotation, in: mapView)
             }
         }
 
         func mapView(_ mapView: MKMapView, didDeselect annotation: MKAnnotation) {
             guard let pin = annotation as? PlacemarkAnnotation else { return }
-            let key = pin.stableKey
+            let key = pin.key
             setHighlighted(false, for: annotation, in: mapView)
             // Defer: on a pin-to-pin tap, MapKit fires didDeselect(old) before
             // didSelect(new); checking now would momentarily clear and flicker the card.

@@ -4,14 +4,14 @@ import UIKit
 
 // MARK: - PlacemarkAnnotation
 
-/// An `MKAnnotation` for a single KML point placemark, carrying its durable `stableKey`
+/// An `MKAnnotation` for a single KML point placemark, carrying its place's key
 /// (for selection and favorite/visited lookup) and its pre-rendered pin image.
 ///
-/// Identity is keyed entirely by `stableKey` — durable across re-parses — so selection
+/// Identity is the file plus the `stableKey` — durable across re-parses — so selection
 /// and decoration survive the document being re-parsed while a map is open. The
 /// parse-order `placemark.id` is intentionally *not* stored.
 final class PlacemarkAnnotation: NSObject, MKAnnotation {
-    let stableKey: String
+    let key: MapPlaceKey
     let coordinate: CLLocationCoordinate2D
     let title: String?
     /// The un-decorated base image (loaded from disk or SF Symbol). Stored so
@@ -27,20 +27,29 @@ final class PlacemarkAnnotation: NSObject, MKAnnotation {
     var anchor: PinAnchor
 
     init(
-        stableKey: String,
+        key: MapPlaceKey,
         coordinate: CLLocationCoordinate2D,
         title: String?,
         baseImage: UIImage,
         image: UIImage,
         anchor: PinAnchor
     ) {
-        self.stableKey = stableKey
+        self.key = key
         self.coordinate = coordinate
         self.title = title
         self.baseImage = baseImage
         self.image = image
         self.anchor = anchor
     }
+}
+
+// MARK: - PinImageKey
+
+/// Identifies a base pin image: two files can use one relative icon path (a KMZ's
+/// "images/icon-1.png") for different pictures, so the file is part of it.
+struct PinImageKey: Hashable {
+    let folderName: String
+    let style: PlacemarkPinImage.CacheKey
 }
 
 // MARK: - FittingMapView
@@ -164,28 +173,28 @@ extension PlacemarkMapRepresentable {
 // MARK: - Reconciliation diffs & pin rule
 
 extension PlacemarkMapRepresentable {
-    /// Pure diff between the annotations currently on the map (`currentKeys`, a set of
-    /// `stableKey`s) and the `desired` placemarks. Returns the placemarks to add and the
+    /// Pure diff between the annotations currently on the map (`currentKeys`) and
+    /// the `desired` places. Returns the places to add and the
     /// keys to remove.
     ///
-    /// Keyed by `stableKey` (durable across re-parses), matching how favorites/visited and
-    /// selection identify placemarks. If two desired placemarks share a `stableKey`,
+    /// Keyed by file and `stableKey` (durable across re-parses), matching how favorites/visited
+    /// and selection identify places. If two desired places share a key,
     /// **last wins** deterministically (the later element in `desired` is the one kept),
     /// so exactly one annotation exists per key. The sibling `overlayDiff` (for line/polygon/
     /// track geometry) follows the same shape and identity rules.
     nonisolated static func annotationDiff(
-        currentKeys: Set<String>,
-        desired: [KMLPlacemark]
-    ) -> (toAdd: [KMLPlacemark], toRemove: Set<String>) {
-        // Last-wins dedup: build an ordered, deduplicated list keyed by stableKey.
-        var byKey: [String: KMLPlacemark] = [:]
-        var order: [String] = []
-        for placemark in desired {
-            let key = placemark.stableKey
+        currentKeys: Set<MapPlaceKey>,
+        desired: [MapPlace]
+    ) -> (toAdd: [MapPlace], toRemove: Set<MapPlaceKey>) {
+        // Last-wins dedup: build an ordered, deduplicated list of keys.
+        var byKey: [MapPlaceKey: MapPlace] = [:]
+        var order: [MapPlaceKey] = []
+        for place in desired {
+            let key = place.key
             if byKey[key] == nil {
                 order.append(key)
             }
-            byKey[key] = placemark
+            byKey[key] = place
         }
         let desiredKeys = Set(order)
         let toAdd = order.compactMap { currentKeys.contains($0) ? nil : byKey[$0] }
@@ -193,17 +202,17 @@ extension PlacemarkMapRepresentable {
         return (toAdd, toRemove)
     }
 
-    /// Pure diff between the placemark stableKeys that currently own overlays
-    /// (`currentKeys`) and the `desired` placemarks, restricted to those that carry
+    /// Pure diff between the place keys that currently own overlays
+    /// (`currentKeys`) and the `desired` places, restricted to those that carry
     /// geometry (an empty-geometry placemark owns no overlays, so it never appears in
-    /// either side). Shares `annotationDiff`'s last-wins dedup and identity-by-stableKey
+    /// either side). Shares `annotationDiff`'s last-wins dedup and identity-by-key
     /// rules: a multi-geometry placemark contributes one key, so its overlays are
     /// added/removed as a group.
     nonisolated static func overlayDiff(
-        currentKeys: Set<String>,
-        desired: [KMLPlacemark]
-    ) -> (toAdd: [KMLPlacemark], toRemove: Set<String>) {
-        let withGeometry = desired.filter { !$0.geometries.isEmpty }
+        currentKeys: Set<MapPlaceKey>,
+        desired: [MapPlace]
+    ) -> (toAdd: [MapPlace], toRemove: Set<MapPlaceKey>) {
+        let withGeometry = desired.filter { !$0.placemark.geometries.isEmpty }
         return annotationDiff(currentKeys: currentKeys, desired: withGeometry)
     }
 
@@ -230,7 +239,7 @@ extension PlacemarkMapRepresentable {
 
     /// The extra `<Point>`s of a MultiGeometry placemark (everything after the
     /// representative point, which is the placemark's own `coordinate`). Each becomes an
-    /// additional pin sharing the placemark's `stableKey`.
+    /// additional pin sharing the place's key.
     nonisolated static func extraPoints(of placemark: KMLPlacemark) -> [Coordinate] {
         placemark.geometries.compactMap { geometry in
             if case let .point(coordinate) = geometry {
@@ -249,12 +258,12 @@ extension PlacemarkMapRepresentable {
         }
     }
 
-    /// The placemark keys whose pin decoration must be recomputed: the symmetric difference
+    /// The place keys whose pin decoration must be recomputed: the symmetric difference
     /// of the favourite sets plus that of the visited sets. Everything else keeps its image.
     nonisolated static func decorationDiff(
-        oldFavorites: Set<String>, newFavorites: Set<String>,
-        oldVisited: Set<String>, newVisited: Set<String>
-    ) -> Set<String> {
+        oldFavorites: Set<MapPlaceKey>, newFavorites: Set<MapPlaceKey>,
+        oldVisited: Set<MapPlaceKey>, newVisited: Set<MapPlaceKey>
+    ) -> Set<MapPlaceKey> {
         oldFavorites.symmetricDifference(newFavorites)
             .union(oldVisited.symmetricDifference(newVisited))
     }

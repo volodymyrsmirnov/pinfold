@@ -9,6 +9,7 @@ struct PlacemarkNoteBlock: View {
     let catalog: Catalog?
 
     @State private var editing = false
+    @Environment(\.isEditingNote) private var isEditingNote
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -31,6 +32,7 @@ struct PlacemarkNoteBlock: View {
             }
         }
         .padding(.horizontal)
+        .onChange(of: editing) { isEditingNote.wrappedValue = editing }
         .sheet(isPresented: $editing) {
             NoteEditorSheet(
                 title: "My Notes",

@@ -166,6 +166,32 @@ import Observation
         return true
     }
 
+    /// A typed file name as it is stored: without surrounding whitespace, or `nil` when blank.
+    nonisolated static func normalizedName(_ raw: String) -> String? {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
+    /// Changes the name the app shows for `entry` (`displayName`), refreshes its Spotlight items
+    /// and reloads. The original and its filename are left alone, so Share still sends the file
+    /// under its own name.
+    ///
+    /// - Returns: `false` when the name is blank, or when it couldn't be saved (read-only entry
+    ///   or failed write; the reason is in `actionError`).
+    @discardableResult
+    func rename(_ entry: CatalogEntry, to newName: String) async -> Bool {
+        guard let name = Self.normalizedName(newName) else { return false }
+        guard updateSidecar(of: entry, { $0.displayName = name }) else { return false }
+        if !entry.isTrashed {
+            var renamed = entry
+            renamed.displayName = name
+            let toIndex = await indexEntries(for: entry)
+            SpotlightIndexer.index(entry: renamed, indexEntries: toIndex)
+        }
+        await reload()
+        return true
+    }
+
     /// Permanently removes one trashed entry; see `deleteForever(_:)` for the safety checks.
     func deleteForever(_ entry: CatalogEntry) async {
         await deleteForever([entry])

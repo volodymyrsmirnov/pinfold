@@ -3,31 +3,37 @@ import SwiftUI
 
 // MARK: - PlacemarkMapView
 
-/// Map screen for a single KML file. Plots the supplied (already filtered) point
-/// placemarks, shows the user's location when authorized, and presents a bottom
-/// preview card on selection that opens `PlacemarkDetailView`.
+/// Map screen for one file, or several at once. Plots each file's (already filtered) places,
+/// shows the user's location when authorized, and presents a bottom preview card on selection
+/// that opens `PlacemarkDetailView`.
 ///
-/// `placemarks` is pre-filtered by the caller (`KMLDetailView`) to those with a
-/// coordinate, honoring any active search query.
+/// Each file's places are pre-filtered by the caller to those with a coordinate (`KMLDetailView`
+/// also honors any active search query).
 struct PlacemarkMapView: View {
-    let placemarks: [KMLPlacemark]
-    let document: KMLDocument
-    let entry: CatalogEntry
-    /// Optional `stableKey` of a placemark to open zoomed-to and selected (its preview card
-    /// shown), instead of the default fit-all-pins. Set by "Show on Embedded Map" on the POI
+    let files: [MapFile]
+    /// Optional `stableKey` of a placemark (in the first file) to open zoomed-to and selected
+    /// (its preview card shown), instead of the default fit-all-pins. Set by "Show on Embedded Map" on the POI
     /// page; `nil` for the file's Map toolbar button (which fits all pins).
     var initialFocusKey: String?
-    /// Frame `placemarks` instead of restoring the file's saved camera: set for "Show N Results
+    /// Frame the places instead of restoring the file's saved camera: set for "Show N Results
     /// on Map", whose matches may lie outside wherever the map was last left.
     var fitsPlacemarks = false
+    /// Whether the map reopens where its file's map was last left. Off for several files, which
+    /// neither use nor change any file's remembered position.
+    var remembersCamera = true
+    /// Names the place's file on the preview card, to tell several files apart.
+    var showsFileName = false
+    /// A message shown at the top of the map.
+    var notice: String?
+    /// Opens a place from its preview card; `nil` pushes it on the open file's stack.
+    var onOpenPlace: ((MapPlaceKey) -> Void)?
 
     @Environment(\.resourceCache) private var resourceCache
     @Environment(\.storageLocations) private var storage
     @Environment(AppSettings.self) private var settings
-    @Environment(PlacemarkAnnotations.self) private var annotations: PlacemarkAnnotations?
     @Environment(NavigationRouter.self) private var router: NavigationRouter?
 
-    @State private var selectedPlacemarkKey: String?
+    @State private var selectedKey: MapPlaceKey?
     /// Whether the map is the top of its stack (see `PlacemarkDetailView.isOnScreen`).
     @State private var isOnScreen = false
     @State private var locationAuth = LocationAuthorization()
@@ -43,8 +49,40 @@ struct PlacemarkMapView: View {
         router ?? AppDependencies.shared.router
     }
 
-    private var selectedPlacemark: KMLPlacemark? {
-        placemarks.first { $0.stableKey == selectedPlacemarkKey }
+    /// The file whose remembered camera the map uses, if any.
+    var cameraFolderName: String? {
+        remembersCamera ? files.first?.folderName : nil
+    }
+
+    private var selected: (file: MapFile, placemark: KMLPlacemark)? {
+        guard let selectedKey,
+              let file = files.first(where: { $0.folderName == selectedKey.folderName }),
+              let placemark = file.placemarks.first(where: { $0.stableKey == selectedKey.stableKey })
+        else { return nil }
+        return (file, placemark)
+    }
+
+    /// One of each file's key sets (favourites or Seen) as place keys.
+    private func placeKeys(_ keys: KeyPath<PlacemarkAnnotations, Set<String>>) -> Set<MapPlaceKey> {
+        Set(files.flatMap { file in
+            (file.annotations?[keyPath: keys] ?? []).map {
+                MapPlaceKey(folderName: file.folderName, stableKey: $0)
+            }
+        })
+    }
+
+    private var resourceRevisions: [String: Int] {
+        Dictionary(files.map { file in
+            (file.folderName, ResourceRevisions.shared.revision(for: storage.resourcesDirectory(for: file.entry)))
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func open(_ key: MapPlaceKey) {
+        if let onOpenPlace {
+            onOpenPlace(key)
+        } else {
+            activeRouter?.path.append(.placemark(stableKey: key.stableKey))
+        }
     }
 
     var body: some View {
@@ -53,50 +91,58 @@ struct PlacemarkMapView: View {
         // home indicator.
         ZStack(alignment: .bottom) {
             PlacemarkMapRepresentable(
-                placemarks: placemarks,
-                document: document,
-                entry: entry,
+                files: files,
                 resourceCache: resourceCache,
                 storage: storage,
                 showsUserLocation: locationAuth.isAuthorized,
                 clusterPins: settings.clusterMapPins,
-                favoriteKeys: annotations?.favoriteKeys ?? [],
-                visitedKeys: annotations?.visitedKeys ?? [],
-                resourceRevision: ResourceRevisions.shared.revision(for: storage.resourcesDirectory(for: entry)),
-                initialFocusKey: initialFocusKey,
+                favoriteKeys: placeKeys(\.favoriteKeys),
+                visitedKeys: placeKeys(\.visitedKeys),
+                resourceRevisions: resourceRevisions,
+                cameraFolderName: cameraFolderName,
+                initialFocusKey: initialFocusKey.flatMap { key in
+                    files.first.map { MapPlaceKey(folderName: $0.folderName, stableKey: key) }
+                },
                 ignoresSavedCamera: fitsPlacemarks,
-                selectedKey: $selectedPlacemarkKey
+                selectedKey: $selectedKey
             )
             .ignoresSafeArea()
 
-            if let placemark = selectedPlacemark {
-                PlacemarkPreviewCard(placemark: placemark, document: document, entry: entry) {
-                    activeRouter?.path.append(.placemark(stableKey: placemark.stableKey))
+            if let (file, placemark) = selected {
+                PlacemarkPreviewCard(placemark: placemark, file: file, showsFileName: showsFileName) {
+                    open(MapPlaceKey(folderName: file.folderName, stableKey: placemark.stableKey))
                 }
                 // The place's own long-press menu, as on its row (tapping opens the place).
                 .contextMenu {
-                    PlacemarkActions(place: PlaceRef(placemark), annotations: annotations)
+                    PlacemarkActions(place: PlaceRef(placemark), annotations: file.annotations)
                 }
                 .padding()
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .overlay(alignment: .top) {
-            if !network.isOnline {
-                OfflineMapBanner()
-                    .padding(.top, 8)
-                    .transition(.opacity)
+            VStack(spacing: 8) {
+                if !network.isOnline {
+                    OfflineMapBanner()
+                        .transition(.opacity)
+                }
+                if let notice {
+                    MapNoticeBanner(text: notice)
+                }
             }
+            .padding(.top, 8)
         }
         // The place selected on the map gets the place menu-bar commands, as its card gets the
         // place's long-press menu (Open in Maps and Show on Map belong to the place screen).
         .focusedSceneValue(
             \.placeCommands,
-            isOnScreen ? selectedPlacemark.map { PlaceCommands(place: PlaceRef($0), annotations: annotations) } : nil
+            isOnScreen ? selected.map { file, placemark in
+                PlaceCommands(place: PlaceRef(placemark), annotations: file.annotations)
+            } : nil
         )
         .onAppear { isOnScreen = true }
         .onDisappear { isOnScreen = false }
-        .animation(.snappy, value: selectedPlacemarkKey)
+        .animation(.snappy, value: selectedKey)
         .animation(.default, value: network.isOnline)
         // Let the map show through the navigation bar; the glass back button floats over
         // it. No title — a label with no scrim would be unreadable over varied map tiles
@@ -116,18 +162,21 @@ struct PlacemarkMapView: View {
 /// `onOpen` (which pushes the detail screen).
 private struct PlacemarkPreviewCard: View {
     let placemark: KMLPlacemark
-    let document: KMLDocument
-    let entry: CatalogEntry
+    let file: MapFile
+    let showsFileName: Bool
     let onOpen: () -> Void
 
     @Environment(\.resourceCache) private var resourceCache
     @Environment(\.storageLocations) private var storage
-    @Environment(PlacemarkAnnotations.self) private var annotations: PlacemarkAnnotations?
+
+    private var annotations: PlacemarkAnnotations? {
+        file.annotations
+    }
 
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: 12) {
-                StyleIcon(placemark: placemark, document: document, entry: entry, size: 40)
+                StyleIcon(placemark: placemark, document: file.document, entry: file.entry, size: 40)
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -147,6 +196,11 @@ private struct PlacemarkPreviewCard: View {
                     .accessibilityLabel(
                         annotations?.accessibilityDescription(for: placemark) ?? (placemark.name ?? "Untitled")
                     )
+                    if showsFileName {
+                        Text(file.entry.displayName)
+                            .font(.footnote)
+                            .lineLimit(1)
+                    }
                     if let html = placemark.descriptionHTML, !html.isEmpty {
                         let preview = AttributedHTML.plainText(html)
                             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -176,7 +230,7 @@ private struct PlacemarkPreviewCard: View {
     @ViewBuilder
     private var thumbnail: some View {
         if let firstLink = placemark.photoLinks.first {
-            let resourcesDir = storage.resourcesDirectory(for: entry)
+            let resourcesDir = storage.resourcesDirectory(for: file.entry)
             let status = resourceCache.observedImageStatus(forHref: firstLink, in: resourcesDir)
             if case let .cached(localURL) = status {
                 AsyncImage(url: localURL) { phase in

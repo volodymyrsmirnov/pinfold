@@ -14,29 +14,31 @@ import UIKit
 /// - Clustering follows `clusterPins`: when on, nearby pins group into numbered
 ///   clusters (tapping a cluster zooms to its members); when off, every pin renders
 ///   individually even when overlapping.
-/// - Bridges selection to `selectedKey`: tapping a pin writes its `stableKey`; clearing
+/// - Plots one file or several; every place is keyed by its file and `stableKey`.
+/// - Bridges selection to `selectedKey`: tapping a pin writes its place key; clearing
 ///   `selectedKey` deselects on the map. Keying by `stableKey` (not the parse-order
 ///   `placemark.id`) means selection survives the document being re-parsed while open.
 struct PlacemarkMapRepresentable: UIViewRepresentable {
-    let placemarks: [KMLPlacemark]
-    let document: KMLDocument
-    let entry: CatalogEntry
+    let files: [MapFile]
     let resourceCache: ResourceCache
     let storage: StorageLocations
     let showsUserLocation: Bool
     let clusterPins: Bool
-    let favoriteKeys: Set<String>
-    let visitedKeys: Set<String>
-    /// The entry's `ResourceRevisions` value: when it moves, pins still showing the fallback
-    /// look up their style's icon again (it may have just been downloaded, e.g. after a clear).
-    var resourceRevision = 0
+    let favoriteKeys: Set<MapPlaceKey>
+    let visitedKeys: Set<MapPlaceKey>
+    /// Each file's `ResourceRevisions` value, by folder name: when it moves, that file's pins
+    /// still showing the fallback look up their style's icon again (it may have just been
+    /// downloaded, e.g. after a clear).
+    var resourceRevisions: [String: Int] = [:]
+    /// The file whose remembered camera this map restores and saves; `nil` remembers nothing.
+    let cameraFolderName: String?
     /// When non-nil and it matches a realized pin, the map opens zoomed to and with that
     /// pin selected (its preview card shown) instead of fitting all pins — the "Show on
     /// Embedded Map" deep link from the POI page. `nil` → fit all pins (the default).
-    var initialFocusKey: String?
-    /// Fit `placemarks` on first layout even when this file has a remembered camera.
+    var initialFocusKey: MapPlaceKey?
+    /// Fit the places on first layout even when this file has a remembered camera.
     var ignoresSavedCamera = false
-    @Binding var selectedKey: String?
+    @Binding var selectedKey: MapPlaceKey?
 
     /// UserDefaults key for the persisted basemap style. The style control and its
     /// persistence are owned entirely by this representable / its coordinator.
@@ -56,7 +58,23 @@ struct PlacemarkMapRepresentable: UIViewRepresentable {
     /// the placemark count exceeds `forcedClusteringThreshold`. Single source of truth read
     /// by `makeUIView`, the `viewFor` delegate (live, via `parent`), and reconciliation adds.
     var effectiveClustering: Bool {
-        clusterPins || placemarks.count > Self.forcedClusteringThreshold
+        clusterPins || files.reduce(0) { $0 + $1.placemarks.count } > Self.forcedClusteringThreshold
+    }
+
+    /// Every place to plot, file by file.
+    var places: [MapPlace] {
+        files.flatMap(\.places)
+    }
+
+    /// The overlays of `places`, each styled by its own file's document.
+    func overlays(for places: [MapPlace]) -> [StyledOverlay] {
+        let byFolder = Dictionary(grouping: places, by: \.folderName)
+        return files.flatMap { file in
+            OverlayBuilder.overlays(
+                for: (byFolder[file.folderName] ?? []).map(\.placemark),
+                document: file.document, folderName: file.folderName
+            )
+        }
     }
 
     static let clusteringIdentifier = "kml.placemark"
@@ -84,23 +102,23 @@ struct PlacemarkMapRepresentable: UIViewRepresentable {
         // annotation per pin-bearing placemark and register it in the coordinator's index.
         // `shouldShowPin` suppresses pins for pure line/polygon placemarks (the overlay is
         // their representation); track and point placemarks keep their pin.
-        context.coordinator.addPinsInBatches(placemarks.filter(Self.shouldShowPin), to: mapView)
+        context.coordinator.addPinsInBatches(places.filter { Self.shouldShowPin($0.placemark) }, to: mapView)
         context.coordinator.lastPlacemarkKeys = context.coordinator.realizedPinKeys
-        context.coordinator.lastDesiredKeys = Set(placemarks.map(\.stableKey))
+        context.coordinator.lastDesiredKeys = Set(places.map(\.key))
         context.coordinator.lastFavoriteKeys = favoriteKeys
         context.coordinator.lastVisitedKeys = visitedKeys
 
         // Build + add geometry overlays (lines/polygons/tracks) and register them in the
-        // sibling `overlaysByKey` index, keyed (like annotations) by placemark stableKey.
-        let overlays = OverlayBuilder.overlays(for: placemarks, document: document)
+        // sibling `overlaysByKey` index, keyed (like annotations) by place.
+        let overlays = overlays(for: places)
         for styled in overlays {
             mapView.addOverlay(styled.overlay)
-            context.coordinator.overlaysByKey[styled.stableKey, default: []].append(styled)
+            context.coordinator.overlaysByKey[styled.placeKey, default: []].append(styled)
         }
 
-        let coordinates = Self.fitCoordinates(for: placemarks)
+        let coordinates = Self.fitCoordinates(for: places.map(\.placemark))
         let focusKey = initialFocusKey
-        let savedCamera = ignoresSavedCamera ? nil : cameraStore.camera(forFolderName: entry.storageFolderName)
+        let savedCamera = ignoresSavedCamera ? nil : cameraFolderName.flatMap(cameraStore.camera(forFolderName:))
         let userLocationVisible = showsUserLocation
         mapView.onFirstLayout = { [weak mapView, weak coordinator = context.coordinator] in
             guard let mapView, let coordinator else { return }
@@ -131,7 +149,7 @@ struct PlacemarkMapRepresentable: UIViewRepresentable {
             coordinator.didInitialFrame = true
         }
 
-        context.coordinator.lastResourceRevision = resourceRevision
+        context.coordinator.lastResourceRevisions = resourceRevisions
         addControls(to: mapView, coordinator: context.coordinator)
         context.coordinator.installOverlayTapRecognizer(on: mapView)
         return mapView
@@ -160,32 +178,33 @@ struct PlacemarkMapRepresentable: UIViewRepresentable {
         // `desiredKeys != lastPlacemarkKeys` perpetually true and re-reconcile/re-fit on
         // every bare re-render (e.g. a selection toggle). `lastPlacemarkKeys` /
         // `overlaysByKey.keys` remain the realized-content sets the two diffs reconcile from.
-        let desiredKeys = Set(placemarks.map(\.stableKey))
+        let places = places
+        let desiredKeys = Set(places.map(\.key))
         if desiredKeys != coordinator.lastDesiredKeys {
             let diff = Self.annotationDiff(
-                currentKeys: coordinator.lastPlacemarkKeys, desired: placemarks
+                currentKeys: coordinator.lastPlacemarkKeys, desired: places
             )
             for key in diff.toRemove {
                 coordinator.removePins(forKey: key, from: mapView)
             }
-            coordinator.addPinsInBatches(diff.toAdd.filter(Self.shouldShowPin), to: mapView)
+            coordinator.addPinsInBatches(diff.toAdd.filter { Self.shouldShowPin($0.placemark) }, to: mapView)
             coordinator.lastPlacemarkKeys = coordinator.realizedPinKeys
 
             // Mirror the diff onto overlays. Overlays are rebuilt from the desired set and
-            // reconciled by the same stableKey identity, so a multi-geometry placemark's
+            // reconciled by the same identity, so a multi-geometry placemark's
             // overlays are added/removed together.
             let overlayDiff = Self.overlayDiff(
-                currentKeys: Set(coordinator.overlaysByKey.keys), desired: placemarks
+                currentKeys: Set(coordinator.overlaysByKey.keys), desired: places
             )
             for key in overlayDiff.toRemove {
                 if let styledList = coordinator.overlaysByKey.removeValue(forKey: key) {
                     mapView.removeOverlays(styledList.map(\.overlay))
                 }
             }
-            let addedOverlays = OverlayBuilder.overlays(for: overlayDiff.toAdd, document: document)
+            let addedOverlays = overlays(for: overlayDiff.toAdd)
             for styled in addedOverlays {
                 mapView.addOverlay(styled.overlay)
-                coordinator.overlaysByKey[styled.stableKey, default: []].append(styled)
+                coordinator.overlaysByKey[styled.placeKey, default: []].append(styled)
             }
             coordinator.lastDesiredKeys = desiredKeys
 
@@ -194,7 +213,7 @@ struct PlacemarkMapRepresentable: UIViewRepresentable {
             coordinator.suppressCameraSave = true
             let allOverlays = coordinator.overlaysByKey.values.flatMap(\.self)
             Self.fit(
-                coordinates: Self.fitCoordinates(for: placemarks),
+                coordinates: Self.fitCoordinates(for: places.map(\.placemark)),
                 overlays: allOverlays, in: mapView, animated: true
             )
         }
@@ -226,36 +245,30 @@ struct PlacemarkMapRepresentable: UIViewRepresentable {
             }
         }
 
-        if resourceRevision != coordinator.lastResourceRevision {
-            coordinator.lastResourceRevision = resourceRevision
-            refreshPinIcons(on: mapView, coordinator: coordinator)
+        if resourceRevisions != coordinator.lastResourceRevisions {
+            let previous = coordinator.lastResourceRevisions
+            coordinator.lastResourceRevisions = resourceRevisions
+            for file in files where previous[file.folderName] != resourceRevisions[file.folderName] {
+                refreshPinIcons(of: file, on: mapView, coordinator: coordinator)
+            }
         }
     }
 
-    /// Re-resolves the icons of pins still showing the fallback teardrop, after the entry's
+    /// Re-resolves the icons of `file`'s pins still showing the fallback teardrop, after its
     /// cached resources changed: a style whose icon has since been downloaded gets it. Resolved
     /// icons are kept (a clear while the map is open leaves them until it is reopened), so this
     /// is one cache lookup per fallback style plus a walk of the realized pins.
-    private func refreshPinIcons(on mapView: MKMapView, coordinator: Coordinator) {
-        let fallbackKeys = coordinator.pinImageCache.filter { $0.value.anchor == .bottomTip }.map(\.key)
+    private func refreshPinIcons(of file: MapFile, on mapView: MKMapView, coordinator: Coordinator) {
+        let fallbackKeys = coordinator.pinImageCache
+            .filter { $0.key.folderName == file.folderName && $0.value.anchor == .bottomTip }.map(\.key)
         guard !fallbackKeys.isEmpty else { return }
         for key in fallbackKeys {
             coordinator.pinImageCache[key] = nil
         }
-        for placemark in placemarks {
-            let pins = coordinator.pins(forKey: placemark.stableKey)
+        for place in file.places {
+            let pins = coordinator.pins(forKey: place.key)
             guard let first = pins.first, first.anchor == .bottomTip else { continue }
-            let key = PlacemarkPinImage.cacheKey(for: placemark, document: document)
-            let base: (image: UIImage, anchor: PinAnchor)
-            if let cached = coordinator.pinImageCache[key] {
-                base = cached
-            } else {
-                base = PlacemarkPinImage.image(
-                    for: placemark, document: document, entry: entry,
-                    resourceCache: resourceCache, storage: storage
-                )
-                coordinator.pinImageCache[key] = base
-            }
+            let base = baseImage(for: place.placemark, in: file, coordinator: coordinator)
             guard base.anchor == .center else { continue }
             for annotation in pins {
                 annotation.baseImage = base.image
@@ -287,8 +300,8 @@ struct PlacemarkMapRepresentable: UIViewRepresentable {
     private func redecorate(_ annotation: PlacemarkAnnotation, on mapView: MKMapView, coordinator: Coordinator) {
         let fresh = coordinator.decorationCache.image(
             for: annotation.baseImage,
-            isFavorite: favoriteKeys.contains(annotation.stableKey),
-            isVisited: visitedKeys.contains(annotation.stableKey),
+            isFavorite: favoriteKeys.contains(annotation.key),
+            isVisited: visitedKeys.contains(annotation.key),
             anchor: annotation.anchor
         )
         annotation.image = fresh
@@ -306,37 +319,49 @@ struct PlacemarkMapRepresentable: UIViewRepresentable {
     // The pure diff/pin-rule helpers (`annotationDiff`, `overlayDiff`, `shouldShowPin`) live
     // in `PlacemarkMapSupport.swift` as a `nonisolated` extension on this type.
 
-    /// Builds the `PlacemarkAnnotation` for `placemark`'s representative point, plus one per
-    /// extra MultiGeometry point (all sharing the placemark's `stableKey`). Returns `nil`
+    /// The base pin image for `placemark` of `file`, resolved once per file and style.
+    private func baseImage(
+        for placemark: KMLPlacemark, in file: MapFile, coordinator: Coordinator
+    ) -> (image: UIImage, anchor: PinAnchor) {
+        let key = PinImageKey(
+            folderName: file.folderName,
+            style: PlacemarkPinImage.cacheKey(for: placemark, document: file.document)
+        )
+        if let cached = coordinator.pinImageCache[key] {
+            return cached
+        }
+        let base = PlacemarkPinImage.image(
+            for: placemark, document: file.document, entry: file.entry,
+            resourceCache: resourceCache, storage: storage
+        )
+        coordinator.pinImageCache[key] = base
+        return base
+    }
+
+    /// Builds the `PlacemarkAnnotation` for `place`'s representative point, plus one per
+    /// extra MultiGeometry point (all sharing the place's key). Returns `nil`
     /// if the placemark has no coordinate. Single creation path shared by `makeUIView` and
     /// `updateUIView`'s reconciliation. The base image is resolved through
     /// `coordinator.pinImageCache`, keyed by style identity, so the disk I/O + scaling
     /// happens once per distinct style (O(styles)), not per placemark; decoration stays
     /// per-annotation.
     func makeAnnotations(
-        for placemark: KMLPlacemark, coordinator: Coordinator
+        for place: MapPlace, coordinator: Coordinator
     ) -> (primary: PlacemarkAnnotation, extras: [PlacemarkAnnotation])? {
-        guard let coordinate = placemark.coordinate else { return nil }
-        let key = PlacemarkPinImage.cacheKey(for: placemark, document: document)
-        let base: (image: UIImage, anchor: PinAnchor)
-        if let cached = coordinator.pinImageCache[key] {
-            base = cached
-        } else {
-            base = PlacemarkPinImage.image(
-                for: placemark, document: document, entry: entry,
-                resourceCache: resourceCache, storage: storage
-            )
-            coordinator.pinImageCache[key] = base
-        }
+        let placemark = place.placemark
+        guard let coordinate = placemark.coordinate,
+              let file = files.first(where: { $0.folderName == place.folderName })
+        else { return nil }
+        let base = baseImage(for: placemark, in: file, coordinator: coordinator)
         let image = coordinator.decorationCache.image(
             for: base.image,
-            isFavorite: favoriteKeys.contains(placemark.stableKey),
-            isVisited: visitedKeys.contains(placemark.stableKey),
+            isFavorite: favoriteKeys.contains(place.key),
+            isVisited: visitedKeys.contains(place.key),
             anchor: base.anchor
         )
         func annotation(at coordinate: Coordinate) -> PlacemarkAnnotation {
             PlacemarkAnnotation(
-                stableKey: placemark.stableKey,
+                key: place.key,
                 coordinate: CLLocationCoordinate2D(
                     latitude: coordinate.latitude, longitude: coordinate.longitude
                 ),

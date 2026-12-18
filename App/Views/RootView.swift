@@ -76,6 +76,9 @@ struct RootView: View {
     /// `KMLDetailView(initialRestore:)`, which clears it via `onConsumeRestore`. A normal row
     /// tap only changes `selectedEntryID` (leaving this nil), so it does not push.
     @State var pendingPlacemarkKey: String?
+    /// Counts files and places opened from outside, so the combined map can make way even when
+    /// the file was already selected.
+    @State var externalOpens = 0
 
     /// A one-shot session-restore payload built by `restoreSessionIfNeeded()` (Task 6) and
     /// handed to `KMLDetailView` when the restored entry's view is created. `entryFolderName`
@@ -149,11 +152,14 @@ struct RootView: View {
 
     var body: some View {
         NavigationSplitView {
-            HomeView(selection: $selectedEntryID, pendingPlacemarkKey: $pendingPlacemarkKey)
-                // 320–380pt keeps file rows comfortable on iPad/Mac without crowding the map
-                // detail; the system still lets the user drag the divider.
-                .navigationSplitViewColumnWidth(min: 320, ideal: 380)
-                .environment(\.showsRowDisclosure, horizontalSizeClass != .regular)
+            HomeView(
+                selection: $selectedEntryID, pendingPlacemarkKey: $pendingPlacemarkKey,
+                externalOpens: externalOpens
+            )
+            // 320–380pt keeps file rows comfortable on iPad/Mac without crowding the map
+            // detail; the system still lets the user drag the divider.
+            .navigationSplitViewColumnWidth(min: 320, ideal: 380)
+            .environment(\.showsRowDisclosure, horizontalSizeClass != .regular)
         } detail: {
             // The detail column owns its own NavigationStack so KMLDetailView's placemark and
             // map pushes stay within this column on regular width. `.id(entry.id)` forces a

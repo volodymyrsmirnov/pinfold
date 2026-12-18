@@ -64,6 +64,25 @@ import Testing
         #expect(rec.trashed.isEmpty)
     }
 
+    @Test func renameActsOnTheEditableSelection() {
+        var renamed: [String] = []
+        var cmds = commands(selected: entry(name: "selected"), Recorder())
+        cmds.rename = { renamed.append($0.displayName) }
+        #expect(cmds.canRename)
+        cmds.renameSelected()
+        #expect(renamed == ["selected"])
+    }
+
+    @Test(arguments: [nil, CatalogEntry.SidecarState.unreadable])
+    func renameNeedsAnEditableSelection(state: CatalogEntry.SidecarState?) {
+        var renamed = 0
+        var cmds = commands(selected: state.map { entry(name: "bad", state: $0) }, Recorder())
+        cmds.rename = { _ in renamed += 1 }
+        #expect(!cmds.canRename)
+        cmds.renameSelected()
+        #expect(renamed == 0)
+    }
+
     @Test func importIsDisabledWhenNotAllowed() {
         let rec = Recorder()
         var cmds = commands(selected: nil, rec)

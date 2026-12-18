@@ -104,11 +104,21 @@ extension HomeView {
         }
     }
 
-    /// The bottom bar shown in select mode: how many files are ticked, and Trash for them (Files)
-    /// or Delete, which removes them for good (Trash).
+    /// The bottom bar shown in select mode: how many files are ticked, then for Files Show on Map
+    /// (all of them on one map, keeping the ticks for when it closes) and Trash, or for Trash
+    /// Delete, which removes them for good.
     @ToolbarContentBuilder
     var selectBottomBar: some ToolbarContent {
         if isSelecting {
+            if segment == .files {
+                ToolbarItem(placement: .bottomBar) {
+                    Button("Show on Map", systemImage: "map") {
+                        multiFileMap = MultiFileMapSelection(entries: bulkEntries)
+                    }
+                    .disabled(bulkEntries.isEmpty)
+                }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+            }
             // Plain text like Mail's "N Selected", not a glass button.
             ToolbarItem(placement: .status) {
                 Text(selectionCountText)

@@ -31,6 +31,9 @@ struct HomeView: View {
     /// placemark's detail page. Left nil for ordinary file taps. See `RootView`.
     @Binding var pendingPlacemarkKey: String?
 
+    /// Counts files and places opened from outside (Spotlight, Shortcuts); see `RootView`.
+    let externalOpens: Int
+
     // MARK: - Environment
 
     // Not `private`: the extensions in other files (rows, banner, toolbar) read these.
@@ -52,6 +55,8 @@ struct HomeView: View {
     @State var subscribePrompt = SubscribePrompt()
     @State var isSubscribing = false
     @Environment(SubscriptionRefresher.self) var refresher
+    /// The file being renamed, from its row's menu or the menu bar.
+    @State var renameTarget: CatalogEntry?
     /// The online list awaiting a Stop Updating confirmation, and a failed Refresh Now's error.
     @State var stopUpdatingTarget: CatalogEntry?
     /// Stop Updating asked for from the menu bar. It has its own screen-level confirmation, as
@@ -69,6 +74,8 @@ struct HomeView: View {
     @State var isSelecting = false
     /// The ids ticked in select mode.
     @State var bulkSelection: Set<CatalogEntry.ID> = []
+    /// The ticked files shown together on one map, while it is open.
+    @State var multiFileMap: MultiFileMapSelection?
 
     /// The search query, bound to the `.searchable` field: on Files it searches file names and
     /// every file's places; on Trash it filters the rows by name.
@@ -186,6 +193,9 @@ struct HomeView: View {
             // Menu commands act on THIS window only: published as a focused-scene value.
             .focusedSceneValue(\.windowCommands, windowCommands)
             .stopUpdatingConfirmation(target: $menuStopUpdatingTarget, stop: runStopUpdating)
+            .renameFileAlert(target: $renameTarget) { entry, name in
+                Task { await catalog.rename(entry, to: name) }
+            }
             .toolbar { toolbarContent }
             .fileImporter(
                 isPresented: $isFileImporterPresented,
@@ -194,11 +204,16 @@ struct HomeView: View {
             ) { result in
                 handleFileImporterResult(result)
             }
-            .modifier(ImportAlertsModifier(importCoordinator: importCoordinator))
             .modifier(SubscribeAlertsModifier(
                 prompt: $subscribePrompt, isSubscribing: isSubscribing, subscribe: runSubscribe
             ))
             .modifier(OnlineListDialogsModifier(refreshError: $refreshError))
+            .modifier(MultiFileMapCover(
+                map: $multiFileMap, selection: selection, externalOpens: externalOpens,
+                importCoordinator: importCoordinator
+            ) { map in
+                MultiFileMapView(entries: map.entries) { multiFileMap = nil }
+            })
             .onChange(of: canSelect) { _, allowed in
                 if !allowed {
                     endSelecting()
@@ -206,6 +221,9 @@ struct HomeView: View {
             }
             // A selection belongs to one segment's list; switching segments leaves select mode.
             .onChange(of: segment) { endSelecting() }
+            // Select mode's list follows the ticks, not the open file, so on iPhone a file opened
+            // from outside would never appear.
+            .onChange(of: externalOpens) { endSelecting() }
             // Settings as a modal sheet (was a pushed NavigationLink under the old single-stack
             // root). A sheet keeps Settings full-window on iPad/Mac instead of landing in one
             // split column, and wraps it in its own NavigationStack so its title bar renders.

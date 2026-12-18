@@ -20,8 +20,8 @@ extension PlacemarkMapRepresentable.Coordinator {
         view.configure(
             icon: annotation.baseImage,
             ringColor: ringColor(for: annotation),
-            isFavorite: parent.favoriteKeys.contains(annotation.stableKey),
-            isVisited: parent.visitedKeys.contains(annotation.stableKey)
+            isFavorite: parent.favoriteKeys.contains(annotation.key),
+            isVisited: parent.visitedKeys.contains(annotation.key)
         )
     }
 

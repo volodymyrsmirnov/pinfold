@@ -7,11 +7,11 @@ struct OverlayHitTesterTests {
         pairs.map { MKMapPoint(x: $0.0, y: $0.1) }
     }
 
-    private func line(_ key: String, _ pairs: [(Double, Double)]) -> OverlayHitTester.Candidate {
+    private func line(_ key: String, _ pairs: [(Double, Double)]) -> OverlayHitTester.Candidate<String> {
         .init(key: key, shape: .line(pts(pairs)))
     }
 
-    private var square: OverlayHitTester.Candidate {
+    private var square: OverlayHitTester.Candidate<String> {
         .init(key: "poly", shape: .polygon(
             outer: pts([(0, 0), (100, 0), (100, 100), (0, 100)]),
             holes: [pts([(40, 40), (60, 40), (60, 60), (40, 60)])]

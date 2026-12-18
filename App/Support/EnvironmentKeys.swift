@@ -63,3 +63,14 @@ extension EnvironmentValues {
     /// chevron; regular (iPad, Mac) shows the file beside the list, so rows just highlight.
     @Entry var showsRowDisclosure = true
 }
+
+// MARK: - Show on Map
+
+extension EnvironmentValues {
+    /// Whether a place screen sits on top of the combined map it was opened from. Show on Map then
+    /// goes back to that map, where the place is still selected, instead of pushing the file's.
+    @Entry var isAboveMultiFileMap = false
+    /// Where a place's note editor reports that it is open, for a presenter that must not close
+    /// under it. Goes nowhere by default.
+    @Entry var isEditingNote: Binding<Bool> = .constant(false)
+}

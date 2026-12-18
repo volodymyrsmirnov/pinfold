@@ -60,10 +60,10 @@ extension PlacemarkMapRepresentable.Coordinator {
 
     /// Hit candidates for overlays whose bounds could contain `point`; the bounding-rect
     /// prefilter keeps a tap cheap even with thousands of overlays on the map.
-    private func hitCandidates(near point: MKMapPoint, tolerance: Double) -> [OverlayHitTester.Candidate] {
+    private func hitCandidates(near point: MKMapPoint, tolerance: Double) -> [OverlayHitTester.Candidate<MapPlaceKey>] {
         let probe = MKMapRect(x: point.x - tolerance, y: point.y - tolerance,
                               width: tolerance * 2, height: tolerance * 2)
-        var result: [OverlayHitTester.Candidate] = []
+        var result: [OverlayHitTester.Candidate<MapPlaceKey>] = []
         for (key, styledList) in overlaysByKey {
             for styled in styledList where styled.overlay.boundingMapRect.intersects(probe) {
                 if let polyline = styled.overlay as? MKPolyline {
@@ -79,7 +79,7 @@ extension PlacemarkMapRepresentable.Coordinator {
 
     /// Highlights the overlays of `key` (thicker stroke) and un-highlights the previous
     /// ones. `nil` clears. Idempotent; called after taps and from every `updateUIView`.
-    func applyOverlayHighlight(forKey key: String?) {
+    func applyOverlayHighlight(forKey key: MapPlaceKey?) {
         let overlayKey = key.flatMap { overlaysByKey[$0] == nil ? nil : $0 }
         guard overlayKey != highlightedOverlayKey else { return }
         let previous = highlightedOverlayKey
