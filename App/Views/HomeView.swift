@@ -221,6 +221,9 @@ struct HomeView: View {
             }
             // A selection belongs to one segment's list; switching segments leaves select mode.
             .onChange(of: segment) { endSelecting() }
+            // Select mode's list follows the ticks, not the open file, so on iPhone a file opened
+            // from outside would never appear.
+            .onChange(of: externalOpens) { endSelecting() }
             // Settings as a modal sheet (was a pushed NavigationLink under the old single-stack
             // root). A sheet keeps Settings full-window on iPad/Mac instead of landing in one
             // split column, and wraps it in its own NavigationStack so its title bar renders.
