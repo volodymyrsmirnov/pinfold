@@ -65,6 +65,8 @@ struct ImportProgressLabel: View {
 /// `ViewModifier` so `HomeView.body`'s chain stays inside the type-checker's budget.
 struct ImportAlertsModifier: ViewModifier {
     let importCoordinator: ImportCoordinator
+    /// Something covers the catalogue, so the alerts wait until it is gone.
+    let isCovered: Bool
     @Environment(Catalog.self) private var catalog
     @Environment(\.resourceCache) private var resourceCache
 
@@ -73,7 +75,7 @@ struct ImportAlertsModifier: ViewModifier {
             .alert(
                 duplicateTitle,
                 isPresented: Binding(
-                    get: { importCoordinator.pendingDuplicate != nil },
+                    get: { importCoordinator.pendingDuplicate != nil && !isCovered },
                     // Route dismissal through skipDuplicate so the import queue always
                     // advances, even if the alert is dismissed without tapping a button.
                     // skipDuplicate is idempotent, so the button paths are unaffected.
@@ -93,7 +95,7 @@ struct ImportAlertsModifier: ViewModifier {
             .alert(
                 "Couldn't Import File",
                 isPresented: Binding(
-                    get: { importCoordinator.importError != nil },
+                    get: { importCoordinator.importError != nil && !isCovered },
                     set: {
                         if !$0 {
                             importCoordinator.importError = nil

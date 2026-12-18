@@ -103,6 +103,42 @@ struct MultiFileMapView: View {
     }
 }
 
+/// Presents the combined map over the catalogue, together with the import alerts, which share the
+/// screen with it.
+struct MultiFileMapCover<MapContent: View>: ViewModifier {
+    @Binding var map: MultiFileMapSelection?
+    let selection: CatalogEntry.ID?
+    let externalOpens: Int
+    let importCoordinator: ImportCoordinator
+    @ViewBuilder let mapContent: (MultiFileMapSelection) -> MapContent
+
+    @State private var isEditingNote = false
+    /// From the map appearing until it has gone completely, which is later than `map` being `nil`.
+    @State private var isMapOnScreen = false
+
+    func body(content: Content) -> some View {
+        content
+            // Asking for an alert under the map would fail, tear the map down and lose the alert.
+            .modifier(ImportAlertsModifier(
+                importCoordinator: importCoordinator, isCovered: map != nil || isMapOnScreen
+            ))
+            .fullScreenCover(item: $map, onDismiss: mapDidClose) { map in
+                mapContent(map)
+                    .environment(\.isEditingNote, $isEditingNote)
+                    .onAppear { isMapOnScreen = true }
+            }
+            .modifier(MultiFileMapCloser(
+                map: $map, selection: selection, externalOpens: externalOpens,
+                hasPendingDuplicate: importCoordinator.pendingDuplicate != nil, isEditingNote: isEditingNote
+            ))
+    }
+
+    private func mapDidClose() {
+        isEditingNote = false
+        isMapOnScreen = false
+    }
+}
+
 /// Closes the combined map when something arrives that shows underneath it: a file or place opened
 /// from outside (Spotlight, Shortcuts), or the question about a duplicate import.
 struct MultiFileMapCloser: ViewModifier {

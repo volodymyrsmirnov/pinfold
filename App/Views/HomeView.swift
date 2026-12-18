@@ -76,8 +76,6 @@ struct HomeView: View {
     @State var bulkSelection: Set<CatalogEntry.ID> = []
     /// The ticked files shown together on one map, while it is open.
     @State var multiFileMap: MultiFileMapSelection?
-    /// Whether a note is being written on top of that map.
-    @State var isEditingNoteOnMap = false
 
     /// The search query, bound to the `.searchable` field: on Files it searches file names and
     /// every file's places; on Trash it filters the rows by name.
@@ -206,20 +204,16 @@ struct HomeView: View {
             ) { result in
                 handleFileImporterResult(result)
             }
-            .modifier(ImportAlertsModifier(importCoordinator: importCoordinator))
             .modifier(SubscribeAlertsModifier(
                 prompt: $subscribePrompt, isSubscribing: isSubscribing, subscribe: runSubscribe
             ))
             .modifier(OnlineListDialogsModifier(refreshError: $refreshError))
-            .fullScreenCover(item: $multiFileMap, onDismiss: { isEditingNoteOnMap = false }, content: { map in
-                MultiFileMapView(entries: map.entries) { multiFileMap = nil }
-                    .environment(\.isEditingNote, $isEditingNoteOnMap)
-            })
-            .modifier(MultiFileMapCloser(
+            .modifier(MultiFileMapCover(
                 map: $multiFileMap, selection: selection, externalOpens: externalOpens,
-                hasPendingDuplicate: importCoordinator.pendingDuplicate != nil,
-                isEditingNote: isEditingNoteOnMap
-            ))
+                importCoordinator: importCoordinator
+            ) { map in
+                MultiFileMapView(entries: map.entries) { multiFileMap = nil }
+            })
             .onChange(of: canSelect) { _, allowed in
                 if !allowed {
                     endSelecting()
