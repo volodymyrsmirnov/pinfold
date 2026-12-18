@@ -69,8 +69,9 @@ extension PlacemarkMapRepresentable {
         /// those annotations; they are added, removed and re-decorated as a group with the
         /// placemark, and selecting any of them selects the placemark.
         var extraAnnotationsByKey: [MapPlaceKey: [PlacemarkAnnotation]] = [:]
-        /// Live index of the geometry overlays on the map, keyed by the owning place. A multi-geometry placemark maps to several `StyledOverlay`s under one
-        /// key (added/removed as a group). Mirrors `annotationsByKey`; see that property's
+        /// Live index of the geometry overlays on the map, keyed by the owning place. A
+        /// multi-geometry placemark maps to several `StyledOverlay`s under one key
+        /// (added/removed as a group). Mirrors `annotationsByKey`; see that property's
         /// **Registry invariant** doc — the same sole-mutator / identity-reconciliation rules
         /// apply here.
         var overlaysByKey: [MapPlaceKey: [StyledOverlay]] = [:]

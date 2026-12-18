@@ -71,6 +71,8 @@ struct HomeView: View {
     @State var isSelecting = false
     /// The ids ticked in select mode.
     @State var bulkSelection: Set<CatalogEntry.ID> = []
+    /// The ticked files shown together on one map, while it is open.
+    @State var multiFileMap: MultiFileMapSelection?
 
     /// The search query, bound to the `.searchable` field: on Files it searches file names and
     /// every file's places; on Trash it filters the rows by name.
@@ -204,6 +206,10 @@ struct HomeView: View {
                 prompt: $subscribePrompt, isSubscribing: isSubscribing, subscribe: runSubscribe
             ))
             .modifier(OnlineListDialogsModifier(refreshError: $refreshError))
+            .modifier(MultiFileMapCover(
+                map: $multiFileMap, selection: selection, pendingPlacemarkKey: pendingPlacemarkKey,
+                hasPendingDuplicate: importCoordinator.pendingDuplicate != nil
+            ))
             .onChange(of: canSelect) { _, allowed in
                 if !allowed {
                     endSelecting()

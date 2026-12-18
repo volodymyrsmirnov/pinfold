@@ -30,6 +30,8 @@ struct PlacemarkDetailView: View {
     @Environment(PlacemarkAnnotations.self) private var annotations: PlacemarkAnnotations?
     @Environment(Catalog.self) private var catalog: Catalog?
     @Environment(NavigationRouter.self) private var router: NavigationRouter?
+    @Environment(\.isAboveMultiFileMap) private var isAboveMultiFileMap
+    @Environment(\.dismiss) private var dismiss
 
     // MARK: - State
 
@@ -111,8 +113,16 @@ struct PlacemarkDetailView: View {
             place: PlaceRef(placemark),
             annotations: annotations,
             openInMaps: hasCoordinate ? { openInMaps() } : nil,
-            showOnMap: hasCoordinate ? { activeRouter?.path.append(.map(focusKey: placemark.stableKey)) } : nil
+            showOnMap: hasCoordinate ? { showOnMap() } : nil
         )
+    }
+
+    private func showOnMap() {
+        if isAboveMultiFileMap {
+            dismiss()
+        } else {
+            activeRouter?.path.append(.map(focusKey: placemark.stableKey))
+        }
     }
 
     // MARK: - Content stack
@@ -309,7 +319,7 @@ struct PlacemarkDetailView: View {
                 PlacemarkActions(place: PlaceRef(placemark), annotations: annotations) {
                     if hasCoordinate {
                         Button {
-                            activeRouter?.path.append(.map(focusKey: placemark.stableKey))
+                            showOnMap()
                         } label: {
                             Label("Show on Map", systemImage: "map")
                         }

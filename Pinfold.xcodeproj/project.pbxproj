@@ -33,6 +33,7 @@
 		168B79C5A1B9B1036AD24EE7 /* MultiFileMapLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 832C2002B6A782B11CAE7F0F /* MultiFileMapLoader.swift */; };
 		16939D766B8253CCAE3D046E /* FileRowTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0528B8458873105FA5145E2B /* FileRowTextTests.swift */; };
 		16B9E6F79B74F08B194755F2 /* ImportCoordinator+Finishing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FE58F964159CEBD2ECC65C2 /* ImportCoordinator+Finishing.swift */; };
+		17B13DD3A706808D9B0C0EAC /* MultiFileMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82266E63EE11EC094B443604 /* MultiFileMapView.swift */; };
 		17F4757331916873D0603840 /* KMLDetailView+Notices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 581A7D5924F871C753EC6FC1 /* KMLDetailView+Notices.swift */; };
 		18C89792368A3AB9823B8477 /* PlacemarkMapCoordinator+PinViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42BEAF3CF692E2618E2114E1 /* PlacemarkMapCoordinator+PinViews.swift */; };
 		19326AC24219E5068F377184 /* HomeView+Toolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 806608E7F75E5F912958AE36 /* HomeView+Toolbar.swift */; };
@@ -450,6 +451,7 @@
 		7DB76074FD8A2A45C19C12F2 /* SubscriptionRefresher+Fetch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SubscriptionRefresher+Fetch.swift"; sourceTree = "<group>"; };
 		806608E7F75E5F912958AE36 /* HomeView+Toolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HomeView+Toolbar.swift"; sourceTree = "<group>"; };
 		80F516AEE81277A43FC64026 /* PlacemarkIndexStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacemarkIndexStore.swift; sourceTree = "<group>"; };
+		82266E63EE11EC094B443604 /* MultiFileMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiFileMapView.swift; sourceTree = "<group>"; };
 		8232CF9A073A8F8A9BEE8836 /* PlacemarkMapRepresentable+Camera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlacemarkMapRepresentable+Camera.swift"; sourceTree = "<group>"; };
 		832C2002B6A782B11CAE7F0F /* MultiFileMapLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiFileMapLoader.swift; sourceTree = "<group>"; };
 		8750594CD44FFEEB6083A009 /* PlacemarkIndexStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacemarkIndexStoreTests.swift; sourceTree = "<group>"; };
@@ -934,6 +936,7 @@
 				685A5CBD775C05B860B7CCE7 /* KMLDetailView+Subscription.swift */,
 				72AAD0EF51D31805E001129F /* KMLDetailView+Toolbar.swift */,
 				30D4AF5FF811F307432DF239 /* MapPickerSheet.swift */,
+				82266E63EE11EC094B443604 /* MultiFileMapView.swift */,
 				4F17BEE77AFB3D892C722D5A /* NetworkLinkPrompt.swift */,
 				996D21E265479D2806815C09 /* NoteEditorSheet.swift */,
 				D471141B9841B3BE899B3AB8 /* OfflineMapBanner.swift */,
@@ -1192,6 +1195,7 @@
 				3C53CF3043917D4DDCDE139E /* MapRectBuilder.swift in Sources */,
 				CF9A404840AC32159930D80E /* MigrationAlertState.swift in Sources */,
 				168B79C5A1B9B1036AD24EE7 /* MultiFileMapLoader.swift in Sources */,
+				17B13DD3A706808D9B0C0EAC /* MultiFileMapView.swift in Sources */,
 				4306573DE130CD098EF10F48 /* NetworkLinkPrompt.swift in Sources */,
 				98BD1F409ADC80E3F3C2DA92 /* NetworkLinkSnapshotService.swift in Sources */,
 				9292F376494DA1C48992B428 /* NetworkStatus.swift in Sources */,
