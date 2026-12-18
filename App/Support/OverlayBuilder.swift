@@ -5,7 +5,7 @@ import UIKit
 // MARK: - StyledOverlay
 
 /// An `MKOverlay` (an `MKPolyline` or `MKPolygon`) paired with the resolved KML drawing
-/// style and the owning placemark's `stableKey`.
+/// style and the key of the place that owns it.
 ///
 /// The concrete overlay is always a `StyledPolyline`/`StyledPolygon` subclass that *also*
 /// carries this style, so `mapView(_:rendererFor:)` can read it straight off the overlay
@@ -19,9 +19,13 @@ struct StyledOverlay {
     /// Fill color for a polygon interior, or `nil` for polylines and unfilled polygons.
     let fill: UIColor?
     let lineWidth: CGFloat
-    /// The owning placemark's durable `stableKey`. All overlays of a multi-geometry
-    /// placemark share this key, so the registry diff adds/removes them together.
-    let stableKey: String
+    /// The owning place. All overlays of a multi-geometry placemark share this key, so the
+    /// registry diff adds/removes them together.
+    let placeKey: MapPlaceKey
+
+    var stableKey: String {
+        placeKey.stableKey
+    }
 }
 
 // MARK: - Styled overlay subclasses
@@ -31,8 +35,8 @@ struct StyledOverlay {
 final class StyledPolyline: MKPolyline {
     var stroke: UIColor = OverlayBuilder.defaultStroke
     var lineWidth: CGFloat = OverlayBuilder.defaultLineWidth
-    /// The owning placemark's `stableKey` (for tap hit-testing and highlight).
-    var stableKey = ""
+    /// The owning place (for the highlight); set by `OverlayBuilder`.
+    var placeKey: MapPlaceKey?
 }
 
 /// `MKPolygon` that carries its `StyledOverlay` styling (stroke + optional fill).
@@ -40,13 +44,13 @@ final class StyledPolygon: MKPolygon {
     var stroke: UIColor = OverlayBuilder.defaultStroke
     var fill: UIColor?
     var lineWidth: CGFloat = OverlayBuilder.defaultLineWidth
-    var stableKey = ""
+    var placeKey: MapPlaceKey?
 }
 
 // MARK: - OverlaySpec
 
 /// A `Sendable`, MapKit-free description of one overlay: what `OverlayBuilder.specs` yields
-/// off-main and `makeOverlay(from:)` realizes on the main thread.
+/// off-main and `makeOverlay(from:folderName:)` realizes on the main thread.
 struct OverlaySpec {
     enum Shape {
         case line([Coordinate])
@@ -82,16 +86,18 @@ enum OverlayBuilder {
     /// Default stroke width when the style has no `lineWidth`.
     static let defaultLineWidth: CGFloat = 3
 
-    /// Builds the live MapKit overlays for `placemarks`. Main-thread callers only need this
+    /// Builds the live MapKit overlays for `placemarks` of the file in `folderName`. Main-thread callers only need this
     /// one call; the heavy, pure work lives in `specs(for:document:)`.
-    static func overlays(for placemarks: [KMLPlacemark], document: KMLDocument) -> [StyledOverlay] {
-        specs(for: placemarks, document: document).map(makeOverlay(from:))
+    static func overlays(
+        for placemarks: [KMLPlacemark], document: KMLDocument, folderName: String
+    ) -> [StyledOverlay] {
+        specs(for: placemarks, document: document).map { makeOverlay(from: $0, folderName: folderName) }
     }
 
     /// The pure, `Sendable` overlay-spec step: resolves styles, drops extra point
     /// geometries, and thins every line/ring to `PolylineSimplifier.maxVertices`. It touches
     /// no MapKit object, so large files can run it off-main and hand the specs back for the
-    /// (cheap) `makeOverlay(from:)` on the main thread.
+    /// (cheap) `makeOverlay(from:folderName:)` on the main thread.
     nonisolated static func specs(for placemarks: [KMLPlacemark], document: KMLDocument) -> [OverlaySpec] {
         var result: [OverlaySpec] = []
         for placemark in placemarks where !placemark.geometries.isEmpty {
@@ -125,24 +131,25 @@ enum OverlayBuilder {
     }
 
     /// Turns a spec into the MapKit overlay (main thread).
-    static func makeOverlay(from spec: OverlaySpec) -> StyledOverlay {
+    static func makeOverlay(from spec: OverlaySpec, folderName: String) -> StyledOverlay {
+        let placeKey = MapPlaceKey(folderName: folderName, stableKey: spec.stableKey)
         let overlay: MKOverlay
         switch spec.shape {
         case let .line(coords):
             let polyline = makePolyline(coords, stroke: spec.stroke, lineWidth: spec.lineWidth)
-            polyline.stableKey = spec.stableKey
+            polyline.placeKey = placeKey
             overlay = polyline
         case let .polygon(outer, inners):
             let polygon = makePolygon(
                 outer: outer, inners: inners,
                 stroke: spec.stroke, fill: spec.fill, lineWidth: spec.lineWidth
             )
-            polygon.stableKey = spec.stableKey
+            polygon.placeKey = placeKey
             overlay = polygon
         }
         return StyledOverlay(
             overlay: overlay, stroke: spec.stroke, fill: spec.fill,
-            lineWidth: spec.lineWidth, stableKey: spec.stableKey
+            lineWidth: spec.lineWidth, placeKey: placeKey
         )
     }
 
@@ -150,7 +157,7 @@ enum OverlayBuilder {
 
     /// The polygon interior fill: the `PolyStyle` color at its own (KML-encoded) alpha, or
     /// `nil` when `polyFill` is explicitly `false` or no valid `polyColor` is present.
-    nonisolated private static func polygonFill(style: KMLStyle?) -> UIColor? {
+    private nonisolated static func polygonFill(style: KMLStyle?) -> UIColor? {
         guard style?.polyFill != false else { return nil }
         guard let hex = style?.polyColor else { return nil }
         return UIColor(kmlHex: hex)

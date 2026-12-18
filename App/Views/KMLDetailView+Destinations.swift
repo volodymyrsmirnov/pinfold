@@ -3,6 +3,10 @@ import PinfoldCore
 import SwiftUI
 
 extension KMLDetailView {
+    private func mapFile(_ document: KMLDocument, _ placemarks: [KMLPlacemark]) -> MapFile {
+        MapFile(entry: entry, document: document, placemarks: placemarks, annotations: annotations)
+    }
+
     /// Resolves a pushed route into its screen. A `.placemark` whose stableKey no longer
     /// resolves renders empty — unreachable in practice (routes are validated before
     /// pushing) but a safe no-op if the document changes under an open stack.
@@ -22,22 +26,15 @@ extension KMLDetailView {
                 // route refactor.
                 if let focusKey {
                     PlacemarkMapView(
-                        placemarks: document.root.allPlacemarks.filter { $0.coordinate != nil },
-                        document: document,
-                        entry: entry,
+                        files: [mapFile(document, document.root.allPlacemarks.filter { $0.coordinate != nil })],
                         initialFocusKey: focusKey
                     )
-                    .environment(annotations)
                 } else if let outline {
                     PlacemarkMapView(
-                        placemarks: outline.mappablePlacemarks,
-                        document: document,
-                        entry: entry,
-                        initialFocusKey: nil,
+                        files: [mapFile(document, outline.mappablePlacemarks)],
                         // A search's results: frame them, not wherever the map was last left.
                         fitsPlacemarks: !outlineQuery.isEmpty
                     )
-                    .environment(annotations)
                 } else {
                     // A restored `.map` route can be pushed before the first outline build
                     // completes. Creating the map with an empty placemark set would let the

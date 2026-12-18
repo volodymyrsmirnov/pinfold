@@ -72,7 +72,7 @@ struct OverlayBuilderTests {
             id: "L", styleUrl: "#s",
             geometries: [.lineString(line([(0, 0), (1, 1), (2, 2)]))]
         )
-        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: style))
+        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: style), folderName: "f")
 
         #expect(overlays.count == 1)
         let styled = try #require(overlays.first)
@@ -102,7 +102,7 @@ struct OverlayBuilderTests {
             id: "P", styleUrl: "#s",
             geometries: [.polygon(outer: outer, inners: [inner])]
         )
-        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: style))
+        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: style), folderName: "f")
 
         #expect(overlays.count == 1)
         let styled = try #require(overlays.first)
@@ -118,7 +118,7 @@ struct OverlayBuilderTests {
 
     @Test func track_yieldsPolyline() {
         let pm = placemark(id: "T", geometries: [.track(line([(0, 0), (1, 0)]))])
-        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: nil))
+        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: nil), folderName: "f")
         #expect(overlays.count == 1)
         #expect(overlays.first?.overlay is MKPolyline)
     }
@@ -130,7 +130,7 @@ struct OverlayBuilderTests {
             id: "Pt", hasPoint: true, geometries: [],
             coordinate: Coordinate(longitude: 3, latitude: 4)
         )
-        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: nil))
+        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: nil), folderName: "f")
         #expect(overlays.isEmpty)
     }
 
@@ -138,7 +138,7 @@ struct OverlayBuilderTests {
 
     @Test func unstyledLine_usesDefaultStrokeAndWidth() throws {
         let pm = placemark(id: "U", geometries: [.lineString(line([(0, 0), (1, 1)]))])
-        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: nil))
+        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: nil), folderName: "f")
 
         let styled = try #require(overlays.first)
         #expect(styled.lineWidth == 3)
@@ -161,7 +161,7 @@ struct OverlayBuilderTests {
             id: "PF", styleUrl: "#s",
             geometries: [.polygon(outer: line([(0, 0), (0, 1), (1, 1)]), inners: [])]
         )
-        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: style))
+        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: style), folderName: "f")
         let styled = try #require(overlays.first)
         #expect(styled.overlay is MKPolygon)
         #expect(styled.fill == nil)
@@ -178,7 +178,7 @@ struct OverlayBuilderTests {
                 .track(line([(2, 2), (3, 3)])),
             ]
         )
-        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: nil))
+        let overlays = OverlayBuilder.overlays(for: [pm], document: document(style: nil), folderName: "f")
         #expect(overlays.count == 3)
         #expect(overlays.allSatisfy { $0.stableKey == "id:M" })
         #expect(overlays.contains { $0.overlay is MKPolyline && !($0.overlay is MKPolygon) })
@@ -207,6 +207,6 @@ struct OverlayBuilderTests {
             id: "mp", hasPoint: true,
             geometries: [.point(Coordinate(longitude: 5, latitude: 5))]
         )
-        #expect(OverlayBuilder.overlays(for: [pm], document: document(style: nil)).isEmpty)
+        #expect(OverlayBuilder.overlays(for: [pm], document: document(style: nil), folderName: "f").isEmpty)
     }
 }

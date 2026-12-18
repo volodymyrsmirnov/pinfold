@@ -15,8 +15,8 @@ enum OverlayHitTester {
         case polygon(outer: [MKMapPoint], holes: [[MKMapPoint]])
     }
 
-    struct Candidate {
-        let key: String
+    struct Candidate<Key: Hashable> {
+        let key: Key
         let shape: Shape
     }
 
@@ -26,11 +26,11 @@ enum OverlayHitTester {
         return Double(screenPoints) * visibleMapWidth / Double(boundsWidth)
     }
 
-    /// The `stableKey` of the overlay hit by a tap at `point`, or `nil` if none.
-    static func hit(at point: MKMapPoint, in candidates: [Candidate], tolerance: Double) -> String? {
-        var bestLine: (key: String, distance: Double)?
-        var bestInterior: (key: String, area: Double)?
-        var bestBorder: (key: String, distance: Double)?
+    /// The key of the overlay hit by a tap at `point`, or `nil` if none.
+    static func hit<Key>(at point: MKMapPoint, in candidates: [Candidate<Key>], tolerance: Double) -> Key? {
+        var bestLine: (key: Key, distance: Double)?
+        var bestInterior: (key: Key, area: Double)?
+        var bestBorder: (key: Key, distance: Double)?
 
         for candidate in candidates {
             switch candidate.shape {
