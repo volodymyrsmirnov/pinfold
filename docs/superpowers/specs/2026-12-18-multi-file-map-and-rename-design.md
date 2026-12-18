@@ -49,10 +49,10 @@ How to build the map (builder's call):
 
 ### What the user sees
 
-In Select mode on Files, the bottom bar gains **Show on Map** beside Archive:
+In Select mode on Files, the bottom bar gains **Show on Map** (a map icon) beside Archive:
 
 ```
- [ Show on Map ]    3 Files Selected    [ Archive ]
+ [ map icon ]    3 Files Selected    [ archive icon ]
 ```
 
 - It is enabled once at least one file is ticked, and is not shown in the Archive list.
@@ -98,7 +98,7 @@ In Select mode on Files, the bottom bar gains **Show on Map** beside Archive:
 
 - **Rename** in the file's long-press menu and in its screen's "⋯" menu, in a group of its own
   just before the online-list actions. **Rename…** in the iPad/Mac File Actions menu.
-- No swipe button, and nothing in the Archive list.
+- Also on the row's swipe, between Share and Refresh (owner decision, 2026-12-18, after the first build). Nothing in the Archive list.
 - It opens an alert titled "Rename File" with the current name filled in, and Cancel and Save.
 - Save is disabled when the name is blank. Spaces at the ends are trimmed. Two files may share a
   name.

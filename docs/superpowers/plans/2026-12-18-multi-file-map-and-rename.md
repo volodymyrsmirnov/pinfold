@@ -14,7 +14,7 @@
 
 - iOS 26 minimum. No new dependencies. `PinfoldCore` is not changed.
 - Title Case for titles, labels, buttons and menu items; sentence case for messages. "place", never "placemark", in the UI. Failures read "Couldn't …".
-- An item's actions are built once and reused (`FileActions`); order is Share, screen-only items, item actions, Archive last. No swipe for Rename.
+- An item's actions are built once and reused (`FileActions`); order is Share, screen-only items, item actions, Archive last. Rename is also in the swipe (added after the first build).
 - `Task.detached` closures live in nonisolated free functions. View `body`s stay small.
 - SwiftLint stays at 0 errors. Run `xcodegen generate` after adding files and commit `project.pbxproj` with them.
 - Tests use temporary `StorageLocations`; suites sharing a `Catalog` are `@Suite(.serialized)`.

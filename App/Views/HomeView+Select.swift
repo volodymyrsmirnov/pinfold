@@ -112,7 +112,7 @@ extension HomeView {
         if isSelecting {
             if segment == .files {
                 ToolbarItem(placement: .bottomBar) {
-                    Button("Show on Map") {
+                    Button("Show on Map", systemImage: "map") {
                         multiFileMap = MultiFileMapSelection(entries: bulkEntries)
                     }
                     .disabled(bulkEntries.isEmpty)

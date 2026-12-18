@@ -88,7 +88,7 @@ struct FileActions<ScreenActions: View>: View {
 }
 
 /// A file row's swipe-right actions, a subset of `FileActions` with the short labels swipe
-/// buttons need: Share, Refresh (online lists), Archive. Rename is menu-only.
+/// buttons need, in the menu's order: Share, Rename, Refresh (online lists), Archive.
 struct FileSwipeActions: View {
     let entry: CatalogEntry
     let originalURL: URL?
@@ -100,6 +100,11 @@ struct FileSwipeActions: View {
             FileShareLink(entry: entry, url: originalURL)
                 .tint(.blue)
         }
+        Button(action: handlers.rename) {
+            Label("Rename", systemImage: "pencil")
+        }
+        .tint(.gray)
+        .disabled(entry.isReadOnly)
         if entry.subscription != nil {
             Button(action: handlers.refreshNow) {
                 Label("Refresh", systemImage: "arrow.clockwise")
