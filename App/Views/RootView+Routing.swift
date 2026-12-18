@@ -20,6 +20,7 @@ extension RootView {
         pendingPlacemarkKey = nil
         pendingRestore = nil
         selectedEntryID = entry.id
+        externalOpens += 1
     }
 
     /// Handles a Core Spotlight result tap. The identifier is the tapped item's `SpotlightID`:
@@ -47,5 +48,6 @@ extension RootView {
         pendingPlacemarkKey = parsed.placemarkKey
         pendingRestore = nil
         selectedEntryID = entry.id
+        externalOpens += 1
     }
 }

@@ -31,6 +31,9 @@ struct HomeView: View {
     /// placemark's detail page. Left nil for ordinary file taps. See `RootView`.
     @Binding var pendingPlacemarkKey: String?
 
+    /// Counts files and places opened from outside (Spotlight, Shortcuts); see `RootView`.
+    let externalOpens: Int
+
     // MARK: - Environment
 
     // Not `private`: the extensions in other files (rows, banner, toolbar) read these.
@@ -73,6 +76,8 @@ struct HomeView: View {
     @State var bulkSelection: Set<CatalogEntry.ID> = []
     /// The ticked files shown together on one map, while it is open.
     @State var multiFileMap: MultiFileMapSelection?
+    /// Whether a note is being written on top of that map.
+    @State var isEditingNoteOnMap = false
 
     /// The search query, bound to the `.searchable` field: on Files it searches file names and
     /// every file's places; on Trash it filters the rows by name.
@@ -206,9 +211,14 @@ struct HomeView: View {
                 prompt: $subscribePrompt, isSubscribing: isSubscribing, subscribe: runSubscribe
             ))
             .modifier(OnlineListDialogsModifier(refreshError: $refreshError))
-            .modifier(MultiFileMapCover(
-                map: $multiFileMap, selection: selection, pendingPlacemarkKey: pendingPlacemarkKey,
-                hasPendingDuplicate: importCoordinator.pendingDuplicate != nil
+            .fullScreenCover(item: $multiFileMap, onDismiss: { isEditingNoteOnMap = false }, content: { map in
+                MultiFileMapView(entries: map.entries) { multiFileMap = nil }
+                    .environment(\.isEditingNote, $isEditingNoteOnMap)
+            })
+            .modifier(MultiFileMapCloser(
+                map: $multiFileMap, selection: selection, externalOpens: externalOpens,
+                hasPendingDuplicate: importCoordinator.pendingDuplicate != nil,
+                isEditingNote: isEditingNoteOnMap
             ))
             .onChange(of: canSelect) { _, allowed in
                 if !allowed {

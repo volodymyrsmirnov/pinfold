@@ -103,22 +103,26 @@ struct MultiFileMapView: View {
     }
 }
 
-/// Presents the combined map over the catalogue, and closes it when something arrives that shows
-/// underneath it: a file or place opened from outside (Spotlight, Shortcuts), or the question
-/// about a duplicate import.
-struct MultiFileMapCover: ViewModifier {
+/// Closes the combined map when something arrives that shows underneath it: a file or place opened
+/// from outside (Spotlight, Shortcuts), or the question about a duplicate import.
+struct MultiFileMapCloser: ViewModifier {
     @Binding var map: MultiFileMapSelection?
     let selection: CatalogEntry.ID?
-    let pendingPlacemarkKey: String?
+    /// Counts opens from outside: opening the file that is already selected changes nothing else.
+    let externalOpens: Int
     let hasPendingDuplicate: Bool
+    /// A note is being written on top of the map; a duplicate's question waits for it, as closing
+    /// the map would discard the text.
+    let isEditingNote: Bool
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(item: $map) { map in
-                MultiFileMapView(entries: map.entries) { self.map = nil }
-            }
             .onChange(of: selection) { map = nil }
-            .onChange(of: pendingPlacemarkKey) { map = nil }
-            .onChange(of: hasPendingDuplicate) { map = nil }
+            .onChange(of: externalOpens) { map = nil }
+            .onChange(of: hasPendingDuplicate && !isEditingNote) { _, canAsk in
+                if canAsk {
+                    map = nil
+                }
+            }
     }
 }
