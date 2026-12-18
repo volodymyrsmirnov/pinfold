@@ -37,6 +37,11 @@ struct MultiFileMapView: View {
                 .navigationDestination(for: MapPlaceKey.self) { placeScreen(for: $0) }
         }
         .task { await load() }
+        // The files moved to another storage root: take the catalogue's stores for the new one, so
+        // favourites and notes keep writing where the sidecars now live.
+        .onChange(of: catalog.storage.root) {
+            files = files.map { mapFile(for: $0.entry, document: $0.document, placemarks: $0.placemarks) }
+        }
     }
 
     @ViewBuilder
@@ -83,18 +88,19 @@ struct MultiFileMapView: View {
         }
     }
 
+    private func mapFile(for entry: CatalogEntry, document: KMLDocument, placemarks: [KMLPlacemark]) -> MapFile {
+        MapFile(
+            entry: entry, document: document, placemarks: placemarks, annotations: catalog.annotations(for: entry)
+        )
+    }
+
     private func load() async {
         guard result == nil else { return }
         let loaded = await MultiFileMapLoader.load(entries, storage: storage)
         if Task.isCancelled {
             return
         }
-        files = loaded.loaded.map { file in
-            MapFile(
-                entry: file.entry, document: file.document, placemarks: file.placemarks,
-                annotations: catalog.annotations(for: file.entry)
-            )
-        }
+        files = loaded.loaded.map { mapFile(for: $0.entry, document: $0.document, placemarks: $0.placemarks) }
         result = loaded
         // As when a file is opened: images the person cleared come back.
         for file in files {
