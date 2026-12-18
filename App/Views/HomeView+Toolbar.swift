@@ -85,6 +85,7 @@ extension HomeView {
             subscribeToURL: { beginSubscribe() },
             focusSearch: { isSearchFocused = true },
             trash: { trash($0) },
+            rename: { renameTarget = $0 },
             refreshNow: { runRefreshNow($0) },
             copyURL: { entry in UIPasteboard.general.url = entry.subscription?.url },
             stopUpdating: { menuStopUpdatingTarget = $0 },

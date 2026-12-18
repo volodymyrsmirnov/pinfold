@@ -56,6 +56,8 @@ struct KMLDetailView: View {
     @State var loadTickets = DocumentLoad.Tickets()
     /// The online list awaiting a Stop Updating confirmation, and a failed Refresh Now's error.
     @State var stopUpdatingTarget: CatalogEntry?
+    /// The file being renamed, from this screen's "⋯" menu.
+    @State var renameTarget: CatalogEntry?
     @State var refreshError: String?
     /// Whether this screen is on top; a late refresh error is dropped while a pushed page covers it.
     @State var isOnScreen = false
@@ -154,12 +156,16 @@ struct KMLDetailView: View {
         .focusedSceneValue(\.fileSearch, isOnScreen ? FileSearchCommand { isSearchFocused = true } : nil)
         .toolbar { toolbarContent }
         .modifier(OnlineListDialogsModifier(refreshError: $refreshError))
+        .renameFileAlert(target: $renameTarget) { entry, name in
+            Task { await catalog?.rename(entry, to: name) }
+        }
         // An alert or dialog raised here belongs to this screen: never carry one back to the catalogue.
         .onAppear { isOnScreen = true }
         .onDisappear {
             isOnScreen = false
             refreshError = nil
             stopUpdatingTarget = nil
+            renameTarget = nil
         }
         // The iCloud toggle moved storage: take the catalogue's store for the new root, so
         // favourites and notes keep writing where the sidecar now lives.

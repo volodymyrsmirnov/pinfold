@@ -17,6 +17,8 @@ struct WindowCommands {
     let subscribeToURL: () -> Void
     let focusSearch: () -> Void
     let trash: (CatalogEntry) -> Void
+    /// Asks for a new name for the selection; `nil` where the window doesn't supply it.
+    var rename: ((CatalogEntry) -> Void)?
     /// Online-list actions for the selection (Refresh Now, Copy URL, Stop Updating), as in the
     /// file's row and "⋯" menus. `nil` where the window doesn't supply them.
     var refreshNow: ((CatalogEntry) -> Void)?
@@ -35,6 +37,10 @@ struct WindowCommands {
         editableSelection != nil
     }
 
+    var canRename: Bool {
+        rename != nil && editableSelection != nil
+    }
+
     /// The selection when it is an online list (whatever its sidecar state).
     private var onlineSelection: CatalogEntry? {
         guard let selectedEntry, selectedEntry.subscription != nil else { return nil }
@@ -51,6 +57,12 @@ struct WindowCommands {
 
     var canStopUpdating: Bool {
         stopUpdating != nil && editableSelection?.subscription != nil
+    }
+
+    func renameSelected() {
+        if let entry = editableSelection {
+            rename?(entry)
+        }
     }
 
     func refreshSelected() {

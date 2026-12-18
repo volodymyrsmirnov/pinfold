@@ -52,6 +52,8 @@ struct HomeView: View {
     @State var subscribePrompt = SubscribePrompt()
     @State var isSubscribing = false
     @Environment(SubscriptionRefresher.self) var refresher
+    /// The file being renamed, from its row's menu or the menu bar.
+    @State var renameTarget: CatalogEntry?
     /// The online list awaiting a Stop Updating confirmation, and a failed Refresh Now's error.
     @State var stopUpdatingTarget: CatalogEntry?
     /// Stop Updating asked for from the menu bar. It has its own screen-level confirmation, as
@@ -186,6 +188,9 @@ struct HomeView: View {
             // Menu commands act on THIS window only: published as a focused-scene value.
             .focusedSceneValue(\.windowCommands, windowCommands)
             .stopUpdatingConfirmation(target: $menuStopUpdatingTarget, stop: runStopUpdating)
+            .renameFileAlert(target: $renameTarget) { entry, name in
+                Task { await catalog.rename(entry, to: name) }
+            }
             .toolbar { toolbarContent }
             .fileImporter(
                 isPresented: $isFileImporterPresented,

@@ -44,11 +44,14 @@ struct AppCommands: Commands {
         }
     }
 
-    /// The selected file's actions, in the order of its row menu: the online-list group, then
-    /// Archive. Share isn't here: a
-    /// menu-bar command can't present the share sheet.
+    /// The selected file's actions, in the order of its row menu: Rename, the online-list
+    /// group, then Archive. Share isn't here: a menu-bar command can't present the share sheet.
     @ViewBuilder
     private var fileButtons: some View {
+        Section {
+            Button("Rename\u{2026}") { window?.renameSelected() }
+                .disabled(!(window?.canRename ?? false))
+        }
         Section {
             Button("Refresh Now") { window?.refreshSelected() }
                 .keyboardShortcut("r", modifiers: .command)

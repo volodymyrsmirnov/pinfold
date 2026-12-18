@@ -7,7 +7,7 @@ extension KMLDetailView {
     var documentInfo: DescriptionSheetContent? {
         guard let html = document?.descriptionHTML, !html.isEmpty else { return nil }
         guard Self.folderPreview(html) != nil || html.contains("<img") else { return nil }
-        return DescriptionSheetContent(id: "document", title: document?.name ?? entry.displayName, html: html)
+        return DescriptionSheetContent(id: "document", title: liveEntry.displayName, html: html)
     }
 
     // MARK: - Load document

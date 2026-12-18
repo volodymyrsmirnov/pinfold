@@ -62,7 +62,7 @@ extension HomeView {
 
 extension HomeView {
     /// The context menu for an active (non-trashed) file row, in separated groups: Share (the
-    /// original file on disk); Refresh Now, Copy URL and Stop Updating for online lists; Trash.
+    /// original file on disk); Rename; Refresh Now, Copy URL and Stop Updating for online lists; Trash.
     /// Trashed rows use their own menu (Restore / Delete) and never get this one.
     func activeRowMenu(for entry: CatalogEntry) -> some View {
         FileActions(
@@ -77,6 +77,7 @@ extension HomeView {
     /// confirmation, and a Trash that closes the file if it's the one open beside the list.
     func fileActionHandlers(for entry: CatalogEntry) -> FileActionHandlers {
         FileActionHandlers(
+            rename: { renameTarget = entry },
             refreshNow: { runRefreshNow(entry) },
             stopUpdating: { stopUpdatingTarget = entry },
             trash: { trash(entry) }
